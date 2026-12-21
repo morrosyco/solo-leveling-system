@@ -1,0 +1,14 @@
+{
+  "name": "Solo Leveling Workout System",
+  "short_name": "The System",
+  "description": "Level up in real life.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#020617",
+  "theme_color": "#020617",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
