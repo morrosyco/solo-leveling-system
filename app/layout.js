@@ -1,4 +1,8 @@
 import "./globals.css";
+import { Orbitron, Rajdhani } from "next/font/google";
+
+const titleFont = Orbitron({ subsets: ["latin"], weight: ["600", "800"], variable: "--font-title" });
+const bodyFont = Rajdhani({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-body" });
 
 export const metadata = {
   title: "Solo Leveling Workout System",
@@ -13,7 +17,7 @@ export const metadata = {
 };
 
 export const viewport = {
-  themeColor: "#020617",
+  themeColor: "#02030b",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
@@ -22,8 +26,13 @@ export const viewport = {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" className={`${titleFont.variable} ${bodyFont.variable}`}>
+      <body>
+        <div className="temple" aria-hidden="true">
+          <i className="beam" />
+        </div>
+        {children}
+      </body>
     </html>
   );
 }
