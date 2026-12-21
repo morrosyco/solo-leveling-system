@@ -17,7 +17,34 @@ const SYSTEM_PROMPT =
   "You output ONLY valid JSON. No markdown, no commentary.";
 
 const clamp = (n, lo, hi) =>
-  Math.min(hi, Math.max(lo, Number.isFinite(n) ? n : lo));
+  Math.min(hi, Math.max(lo, Number.isFinite(Number(n)) ? Number(n) : lo));
+
+const safeString = (value, fallback = "") =>
+  String(value ?? fallback).trim();
+
+const LANGUAGE_NAMES = {
+  en: "English",
+  english: "English",
+  ar: "Arabic",
+  arabic: "Arabic",
+  fr: "French",
+  french: "French",
+  es: "Spanish",
+  spanish: "Spanish",
+};
+
+function languageInstruction(profile) {
+  const selected = safeString(profile.language || "en").toLowerCase();
+  const language = LANGUAGE_NAMES[selected] || "English";
+
+  return (
+    `\n\nLANGUAGE REQUIREMENT:\n` +
+    `Write every human-readable response field in ${language}. ` +
+    `This includes exercise tips, food names, meal descriptions, assessments, ` +
+    `and explanations. Keep JSON keys, exercise library names, and required ` +
+    `technical values unchanged. Do not mix languages.`
+  );
+}
 
 async function askSystem(prompt, temperature = 0.8) {
   const key = process.env.GEMINI_API_KEY;
@@ -51,6 +78,8 @@ async function askSystem(prompt, temperature = 0.8) {
   );
 
   if (!res.ok) {
+    const details = await res.text().catch(() => "");
+    console.error("Gemini API error:", res.status, details.slice(0, 500));
     throw new Error("Gemini error " + res.status);
   }
 
@@ -61,12 +90,15 @@ async function askSystem(prompt, temperature = 0.8) {
 
   if (!text) throw new Error("EMPTY GEMINI RESPONSE.");
 
-  return JSON.parse(text.replace(/```json|```/g, "").trim());
+  const cleaned = text.replace(/```json|```/gi, "").trim();
+
+  return JSON.parse(cleaned);
 }
 
 function playerLine(p, banned) {
   return (
-    `PLAYER: gender ${p.gender}, weight ${p.weight} kg, height ${p.height} cm, BMI ${p.bmi}, ` +
+    `PLAYER: gender ${p.gender}, age ${p.age || "unknown"}, ` +
+    `weight ${p.weight} kg, height ${p.height} cm, BMI ${p.bmi || "unknown"}, ` +
     `starting conditioning ${p.conditioning}, hunter level ${p.level || 1} ` +
     `(${p.hunterRank || "E"}-Rank), ` +
     `training environment ${p.env === "gym" ? "GYM (full equipment)" : "HOME (bodyweight / minimal gear)"}, ` +
@@ -87,20 +119,51 @@ function listText(allowed) {
     .join("\n");
 }
 
-function buildItem(hit, raw, conditioning, xp, weight = 70) {
-  const base = makeItem(hit, conditioning, xp);
+function isCompound(name) {
+  return /bench press|squat|deadlift|row|pull-up|pulldown|dip|overhead press|leg press|lunge|push-up/i.test(
+    name
+  );
+}
 
-  const sets = clamp(parseInt(raw.sets, 10) || base.sets, 1, 6);
+function buildItem(hit, raw, conditioning, xp, weight = 70, goal = "Muscle Gain") {
+  const base = makeItem(hit, conditioning, xp, "Execute with controlled form. The System is watching.", goal);
+
+  const compound = isCompound(hit.name);
+
+  const defaultSets = base.sets;
+  const sets = clamp(parseInt(raw.sets, 10) || defaultSets, 1, 6);
 
   const reps = String(raw.reps || base.reps).slice(0, 20);
 
-  const minutes = Math.max(
-    1,
-    sets * (Number.parseInt(reps, 10) || 10) * 0.04
+  const rpe = clamp(
+    Number(raw.rpe) || base.rpe || (conditioning === "Beginner" ? 7 : 8),
+    4,
+    10
   );
 
-  const estimatedBurn =
-    Math.round(weight * minutes * 0.06);
+  const tempo = safeString(
+    raw.tempo,
+    base.tempo || (compound ? "2-0-1" : "2-1-2")
+  ).slice(0, 12);
+
+  const restSeconds = clamp(
+    parseInt(raw.restSeconds, 10) ||
+      base.restSeconds ||
+      (compound ? 120 : 90),
+    30,
+    300
+  );
+
+  const numericReps = Number.parseInt(reps, 10);
+  const durationMinutes = /min/i.test(reps)
+    ? Math.max(1, numericReps || 10)
+    : /sec/i.test(reps)
+      ? Math.max(1, (numericReps || 30) / 60)
+      : Math.max(1, sets * (numericReps || 10) * 0.04);
+
+  const estimatedBurn = Math.round(
+    weight * durationMinutes * (hit.muscle === "Cardio" ? 0.09 : 0.06)
+  );
 
   const caloriesBurned = clamp(
     parseInt(raw.caloriesBurned, 10) || estimatedBurn,
@@ -112,7 +175,10 @@ function buildItem(hit, raw, conditioning, xp, weight = 70) {
     ...base,
     sets,
     reps,
-    tip: String(raw.tip || base.tip).slice(0, 140),
+    rpe,
+    tempo,
+    restSeconds,
+    tip: safeString(raw.tip, base.tip).slice(0, 180),
     caloriesBurned,
   };
 }
@@ -134,7 +200,8 @@ function injuryInstructions(injury) {
     `2. Do not prescribe exercises requiring the injured area for stabilization.\n` +
     `3. Do not assume an exercise is safe merely because it targets another muscle.\n` +
     `4. Prefer exercises that completely avoid stressing the affected area.\n` +
-    `5. If no safe exercise exists, do not invent one.`
+    `5. If no safe exercise exists, do not invent one.\n` +
+    `6. Do not diagnose the injury or promise that an exercise is medically safe.`
   );
 }
 
@@ -231,6 +298,11 @@ function getProfile(body) {
   }
 
   profile.weight = clamp(Number(profile.weight) || 70, 30, 300);
+  profile.days = clamp(parseInt(profile.days, 10) || 1, 1, 7);
+
+  profile.goal = safeString(profile.goal, "Fat Loss");
+  profile.gender = safeString(profile.gender, "male");
+  profile.language = safeString(profile.language, "en");
 
   return profile;
 }
@@ -244,6 +316,35 @@ function getBanned(body) {
 // --------------------------------------------------
 // FOOD / NUTRITION ANALYSIS
 // --------------------------------------------------
+
+function normalizeFoodItem(raw, index) {
+  const calories = clamp(Number(raw.calories) || 0, 0, 10000);
+  const protein = clamp(Number(raw.protein) || 0, 0, 1000);
+  const carbs = clamp(Number(raw.carbs) || 0, 0, 1000);
+  const fats = clamp(Number(raw.fats) || 0, 0, 1000);
+
+  return {
+    id: crypto.randomUUID(),
+    name: safeString(raw.name, `Food item ${index + 1}`).slice(0, 120),
+    portion: safeString(raw.portion, "Estimated serving").slice(0, 120),
+    calories,
+    protein,
+    carbs,
+    fats,
+  };
+}
+
+function sumFoodItems(items) {
+  return items.reduce(
+    (total, item) => ({
+      calories: total.calories + item.calories,
+      protein: total.protein + item.protein,
+      carbs: total.carbs + item.carbs,
+      fats: total.fats + item.fats,
+    }),
+    { calories: 0, protein: 0, carbs: 0, fats: 0 }
+  );
+}
 
 async function analyzeFood(body, profile) {
   const food = String(body.food || body.description || "")
@@ -265,33 +366,70 @@ async function analyzeFood(body, profile) {
       `PLAYER CONDITIONING: ${profile.conditioning}\n` +
       `PLAYER GOAL: ${profile.goal || "General fitness"}\n\n` +
       `FOOD DESCRIPTION:\n${food}\n\n` +
-      `Estimate the TOTAL nutritional content of the complete meal.\n` +
-      `Use realistic food quantities and standard nutritional references.\n` +
-      `Do not invent precision when quantities are unclear.\n\n` +
+      `FOOD ANALYSIS RULES:\n` +
+      `1. Recognize foods, dishes, packaged brands, restaurant meals, street food, and regional/local dishes from any country and language.\n` +
+      `2. Do not restrict analysis to Western foods. Recognize North African, Middle Eastern, Asian, African, European, and Latin American dishes too.\n` +
+      `3. If the description contains multiple foods or a mixed meal, split it into separate food items. Never hide all ingredients inside one combined item.\n` +
+      `4. For a dish with identifiable components, estimate each component separately when practical. For example, a sandwich can contain bread, meat, cheese, sauce, and vegetables as separate entries.\n` +
+      `5. Estimate realistic serving sizes and show the estimated portion for every item. If the user gives a quantity, use it. Otherwise use a plausible ordinary serving and state the assumption.\n` +
+      `6. Estimate calories, protein, carbohydrates, and fats for EACH item.\n` +
+      `7. The total meal macros must equal the sum of the item estimates, rounded to sensible whole numbers.\n` +
+      `8. Never claim exact laboratory precision. Use reasonable nutritional estimates and set confidence to low, medium, or high.\n` +
+      `9. Recognize local dish names as written; do not translate a food into a different dish.\n\n` +
       `Return ONLY this JSON structure:\n` +
-      `{"calories":500,"protein":40,"carbs":55,"fats":15,"mealName":"Meal description","assessment":"One short System-style sentence","confidence":"medium"}`;
+      `{"mealName":"Meal description","items":[{"name":"Food item","portion":"1 medium serving (estimated 150 g)","calories":250,"protein":20,"carbs":30,"fats":8}],"calories":250,"protein":20,"carbs":30,"fats":8,"assessment":"One short System-style sentence","confidence":"medium"}` +
+      languageInstruction(profile);
 
     const result = await askSystem(prompt, 0.2);
 
+    const rawItems = Array.isArray(result.items) ? result.items : [];
+
+    let items = rawItems
+      .slice(0, 30)
+      .map(normalizeFoodItem);
+
+    // Compatibility with older Gemini responses that returned totals only.
+    if (!items.length) {
+      items = [
+        normalizeFoodItem(
+          {
+            name: result.mealName || food,
+            portion: "Estimated complete meal",
+            calories: result.calories,
+            protein: result.protein,
+            carbs: result.carbs,
+            fats: result.fats,
+          },
+          0
+        ),
+      ];
+    }
+
+    const totals = sumFoodItems(items);
+
+    const meal = {
+      id: crypto.randomUUID(),
+      description: food,
+      mealName: safeString(result.mealName, "Unclassified Meal").slice(0, 120),
+      items,
+      calories: totals.calories,
+      protein: totals.protein,
+      carbs: totals.carbs,
+      fats: totals.fats,
+      assessment: safeString(
+        result.assessment,
+        "NUTRITION DATA ACQUIRED."
+      ).slice(0, 200),
+      confidence: ["low", "medium", "high"].includes(
+        String(result.confidence).toLowerCase()
+      )
+        ? String(result.confidence).toLowerCase()
+        : "medium",
+      timestamp: new Date().toISOString(),
+    };
+
     return NextResponse.json({
-      meal: {
-        id: crypto.randomUUID(),
-        description: food,
-        mealName: String(result.mealName || "Unclassified Meal").slice(0, 100),
-        calories: clamp(Number(result.calories) || 0, 0, 10000),
-        protein: clamp(Number(result.protein) || 0, 0, 1000),
-        carbs: clamp(Number(result.carbs) || 0, 0, 1000),
-        fats: clamp(Number(result.fats) || 0, 0, 1000),
-        assessment: String(
-          result.assessment || "NUTRITION DATA ACQUIRED."
-        ).slice(0, 200),
-        confidence: ["low", "medium", "high"].includes(
-          String(result.confidence).toLowerCase()
-        )
-          ? String(result.confidence).toLowerCase()
-          : "medium",
-        timestamp: new Date().toISOString(),
-      },
+      meal,
       source: "gemini",
     });
   } catch (error) {
@@ -302,6 +440,65 @@ async function analyzeFood(body, profile) {
       { status: 503 }
     );
   }
+}
+
+// --------------------------------------------------
+// EXERCISE SCIENCE INSTRUCTIONS
+// --------------------------------------------------
+
+function trainingInstructions(profile) {
+  const goal = String(profile.goal || "").toLowerCase();
+
+  if (goal.includes("fat")) {
+    return (
+      `FAT LOSS PROGRAMMING:\n` +
+      `- Prioritize full-body resistance training and sustainable progression.\n` +
+      `- Use approximately 8–15 controlled repetitions for resistance exercises.\n` +
+      `- Use 2–4 working sets according to conditioning and recovery.\n` +
+      `- Include suitable low-impact cardio where possible.\n` +
+      `- Prefer walking, stationary cycling, or elliptical work over high-impact jumping when appropriate.\n` +
+      `- Scale cardio intensity to conditioning, BMI, and joint tolerance. Never assume BMI alone determines ability.\n` +
+      `- Use conversational Zone 2 effort for steady cardio where appropriate. Intervals are optional and should be suitable for the player's conditioning.\n` +
+      `- Do not prescribe extreme cardio volume or unsafe calorie-burning targets.\n`
+    );
+  }
+
+  if (goal.includes("muscle")) {
+    return (
+      `MUSCLE GAIN / HYPERTROPHY PROGRAMMING:\n` +
+      `- Prioritize compound movements before isolation exercises.\n` +
+      `- Use 3–4 working sets for most suitable exercises, adjusted down for beginners.\n` +
+      `- Use 6–12 repetitions for most compound and hypertrophy exercises where appropriate.\n` +
+      `- Target RPE 8–9 for experienced lifters, but avoid failure on every set.\n` +
+      `- Use approximately 120 seconds rest for demanding compound movements and 90 seconds for isolation work.\n` +
+      `- Include controlled tempo and progressive overload.\n` +
+      `- Never prescribe loads or volumes beyond the player's stated conditioning.\n`
+    );
+  }
+
+  return (
+    `ENDURANCE / RECOMPOSITION PROGRAMMING:\n` +
+    `- Balance resistance training with aerobic conditioning.\n` +
+    `- Use controlled resistance sets, usually 8–15 repetitions.\n` +
+    `- Include sustainable low-impact Zone 2 cardio when suitable.\n` +
+    `- Use intervals only when appropriate for conditioning and joint tolerance.\n` +
+    `- Progress duration or workload gradually.\n`
+  );
+}
+
+function exerciseOutputRules() {
+  return (
+    `FOR EVERY EXERCISE, RETURN:\n` +
+    `- sets: integer\n` +
+    `- reps: string such as "10", "8-12", "30 sec", or "10 min"\n` +
+    `- rpe: integer from 4 to 10\n` +
+    `- tempo: string such as "2-0-1" or "2-1-2"\n` +
+    `- restSeconds: integer, normally 90 or 120 for strength work\n` +
+    `- caloriesBurned: conservative realistic estimate\n` +
+    `- tip: short actionable coaching instruction\n` +
+    `RPE means perceived effort from 1 to 10. Tempo means eccentric-pause-concentric seconds.\n` +
+    `Do not use strength-training rest prescriptions for continuous cardio.`
+  );
 }
 
 // --------------------------------------------------
@@ -330,7 +527,8 @@ export async function POST(request) {
   }
 
   // GENERATE DAILY QUEST
-  if (mode === "generate") {
+  // "quest" is supported as an alias for compatibility with V4 clients.
+  if (mode === "generate" || mode === "quest") {
     const injury = body.injury || null;
 
     const originalAllowed = allowedList(profile.env, banned);
@@ -356,11 +554,16 @@ export async function POST(request) {
     try {
       const prompt =
         `${playerLine(profile, banned)}` +
+        `${languageInstruction(profile)}` +
         `${injuryInstructions(injury)}\n\n` +
+        `${trainingInstructions(profile)}\n` +
         `Generate today's DAILY QUEST: exactly 4 tailored exercises ` +
         `targeting different muscle groups when possible.\n` +
         `Exercises must suit the player's goal, conditioning, equipment, ` +
-        `body weight and physical limitations.\n\n` +
+        `body weight and physical limitations.\n` +
+        `For resistance training, put demanding compound movements before isolation movements.\n` +
+        `Avoid prescribing four exercises that all train the same movement pattern.\n\n` +
+        `${exerciseOutputRules()}\n\n` +
         `For EVERY exercise, estimate realistic calories burned ` +
         `based on the player's body weight, sets, repetitions and expected effort.\n` +
         `Do not exaggerate calorie expenditure.\n\n` +
@@ -368,9 +571,10 @@ export async function POST(request) {
         `${listText(allowed)}\n\n` +
         `Return JSON:\n` +
         `{"exercises":[` +
-        `{"name":"","muscle":"","sets":3,"reps":"12","xp":30,` +
+        `{"name":"","muscle":"","sets":3,"reps":"12","rpe":8,` +
+        `"tempo":"2-0-1","restSeconds":120,"xp":30,` +
         `"caloriesBurned":45,` +
-        `"tip":"one short, cold, dramatic System sentence"}` +
+        `"tip":"one short, actionable System coaching sentence"}` +
         `]}`;
 
       const out = await askSystem(prompt);
@@ -393,10 +597,14 @@ export async function POST(request) {
             e,
             profile.conditioning,
             clamp(parseInt(e.xp, 10) || 30, 10, 60),
-            profile.weight
+            profile.weight,
+            profile.goal
           )
         );
       }
+
+      // Keep compound movements before isolation work.
+      items.sort((a, b) => Number(isCompound(b.name)) - Number(isCompound(a.name)));
 
       items = items.slice(0, 4);
     } catch (error) {
@@ -481,7 +689,9 @@ export async function POST(request) {
     try {
       const prompt =
         `${playerLine(profile, banned)}` +
+        `${languageInstruction(profile)}` +
         `${injuryInstructions(injury)}\n\n` +
+        `${trainingInstructions(profile)}\n` +
         `The player cannot perform "${target.name}" ` +
         `(muscle group: ${target.muscle}). Reason: ${reason}.\n\n` +
         `Replace it with ONE biomechanically similar exercise targeting ` +
@@ -490,13 +700,15 @@ export async function POST(request) {
         `If the reason is "Too hard", choose an easier regression.\n` +
         `If the reason is "Joint pain", choose lower joint stress.\n` +
         `If the reason is "No equipment", choose an equipment-free alternative.\n\n` +
+        `${exerciseOutputRules()}\n` +
         `Estimate realistic calories burned based on player weight.\n` +
         `Use ONLY a name from this list, copied EXACTLY:\n` +
         `${pool.map((p) => p.name).join(" | ")}\n\n` +
         `Return JSON:\n` +
-        `{"exercise":{"name":"","sets":3,"reps":"12",` +
+        `{"exercise":{"name":"","sets":3,"reps":"12","rpe":8,` +
+        `"tempo":"2-0-1","restSeconds":120,` +
         `"caloriesBurned":35,` +
-        `"tip":"one short, cold, dramatic System sentence"}}`;
+        `"tip":"one short, actionable System coaching sentence"}}`;
 
       const out = await askSystem(prompt);
 
@@ -513,7 +725,8 @@ export async function POST(request) {
           raw,
           profile.conditioning,
           target.xp || 30,
-          profile.weight
+          profile.weight,
+          profile.goal
         );
       }
     } catch (error) {
