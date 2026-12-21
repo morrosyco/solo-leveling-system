@@ -1,16 +1,16 @@
-
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { LIBRARY, MUSCLES } from "../lib/exercises";
 import {
   RANKS, RANK_LEVELS, calcBMI, bmiCategory, splitFor, rankForLevel,
   nextRank, xpNeeded, todayKey, msToMidnight, fmt, penaltyItems,
-  calculateBMR, calculateTDEE, calculateNutrition,
+  calculateNutrition,
 } from "../lib/game";
 import { sfx, initAudio } from "../lib/sfx";
 
-const KEY = "solo-leveling-system-v1";
+const KEY = "solo-leveling-system-v4";
+const LEGACY_KEY = "solo-leveling-system-v1";
 
 const DEFAULT_STATE = {
   profile: null,
@@ -136,7 +136,7 @@ function normalizeProfile(profile) {
     weight: number(profile.weight, 70),
     height: number(profile.height, 170),
     gender: profile.gender === "Female" ? "Female" : "Male",
-    env: profile.env === "gym" ? "gym" : "home",
+    env: String(profile.env || "").toLowerCase() === "gym" ? "gym" : "home",
     conditioning: ["Beginner", "Casual", "Athletic"].includes(profile.conditioning)
       ? profile.conditioning : rankMap[oldRank] || "Beginner",
     days: Math.min(7, Math.max(1, number(profile.days, 3))),
@@ -398,7 +398,8 @@ function NutritionPanel({ profile, logs, favorites, onAdd, onDelete, onFavorite,
   }), { calories: 0, protein: 0, carbs: 0, fats: 0 });
 
   const targets = calculateNutrition(profile);
-  const progress = Math.min(100, Math.round(totals.calories / Math.max(1, targets.target) * 100));
+  const calorieTarget = Math.max(1, number(targets.calories, 2000));
+  const progress = Math.min(100, Math.round((totals.calories / calorieTarget) * 100));
 
   async function analyzeFood(e) {
     e.preventDefault();
@@ -410,7 +411,7 @@ function NutritionPanel({ profile, logs, favorites, onAdd, onDelete, onFavorite,
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          mode: "food", food: food.trim(), text: food.trim(),
+          mode: "food", meal: food.trim(), food: food.trim(), text: food.trim(),
           profile: { ...profile, language },
         }),
       });
@@ -421,7 +422,7 @@ function NutritionPanel({ profile, logs, favorites, onAdd, onDelete, onFavorite,
       const entry = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
         date: todayKey(),
-        name: String(data.name || data.mealName || data.food || food.trim()),
+        name: String(data.name || data.meal || data.food || food.trim()),
         calories: Math.max(0, number(data.calories ?? data.kcal)),
         protein: Math.max(0, number(data.protein)),
         carbs: Math.max(0, number(data.carbs)),
@@ -471,15 +472,15 @@ function NutritionPanel({ profile, logs, favorites, onAdd, onDelete, onFavorite,
         <div className="stat"><span>{t.bmr}</span><b>{targets.bmr} kcal</b></div>
         <div className="stat"><span>{t.tdee}</span><b>{targets.tdee} kcal</b></div>
       </div>
-      <div className="stat"><span>{t.calorieTarget}</span><b>{targets.target} kcal</b></div>
+      <div className="stat"><span>{t.calorieTarget}</span><b>{targets.calories} kcal</b></div>
       <div className="stat"><span>PROTEIN TARGET</span><b>{targets.protein} g</b></div>
       <div className="bar" style={{ marginTop: 14 }}><div className="fill" style={{ width: `${progress}%` }} /></div>
-      <div className="between small mt"><span>ENERGY CONSUMED</span><b>{Math.round(totals.calories)} / {targets.target} kcal</b></div>
+      <div className="between small mt"><span>ENERGY CONSUMED</span><b>{Math.round(totals.calories)} / {targets.calories} kcal</b></div>
       <div className="grid2 mt">
         <div className="stat"><span>PROTEIN</span><b>{totals.protein.toFixed(1)} g</b></div>
         <div className="stat"><span>CARBS</span><b>{totals.carbs.toFixed(1)} g</b></div>
         <div className="stat"><span>FATS</span><b>{totals.fats.toFixed(1)} g</b></div>
-        <div className="stat"><span>REMAINING</span><b>{Math.round(targets.target - totals.calories)} kcal</b></div>
+        <div className="stat"><span>REMAINING</span><b>{Math.round(targets.calories - totals.calories)} kcal</b></div>
       </div>
       <p className="muted tiny mt">BMR and TDEE are estimates based on your age, sex, height, weight and weekly training frequency.</p>
     </Win>
@@ -588,8 +589,13 @@ export default function Home() {
   const t = WORDS[language] || WORDS.en;
 
   useEffect(() => {
+    document.documentElement.lang = language;
+    document.documentElement.dir = language === "ar" ? "rtl" : "ltr";
+  }, [language]);
+
+  useEffect(() => {
     try {
-      const raw = localStorage.getItem(KEY);
+      const raw = localStorage.getItem(KEY) || localStorage.getItem(LEGACY_KEY);
       if (raw) {
         const loaded = normalizeState(JSON.parse(raw));
         setS(loaded);
@@ -672,7 +678,7 @@ export default function Home() {
   const rank = rankForLevel(s.level);
   const nr = nextRank(s.level);
   const need = xpNeeded(s.level);
-  const pct = Math.min(100, Math.round(s.xp / Math.max(1, need) * 100));
+  const pct = Math.min(100, Math.round((s.xp / Math.max(1, need)) * 100));
   const doneToday = s.lastDone === todayKey();
   const items = s.quest?.items || [];
   const note = queue[0];
@@ -700,12 +706,17 @@ export default function Home() {
         mode: "quest", profile: payload, banned: s.banned,
         targetMuscles: s.targetMuscles || ["Full Body"],
       });
-      if (!Array.isArray(result.exercises)) throw new Error("INVALID QUEST RESPONSE FROM SERVER.");
+      const list = Array.isArray(result.exercises)
+        ? result.exercises
+        : Array.isArray(result.items)
+          ? result.items
+          : null;
+      if (!list) throw new Error("INVALID QUEST RESPONSE FROM SERVER.");
       setS(prev => ({
         ...prev,
         quest: {
           date: todayKey(), source: result.source,
-          items: result.exercises.map((e, i) => ({ ...normalizeItem(e, i), done: false })),
+          items: list.map((e, i) => ({ ...normalizeItem(e, i), done: false })),
         },
       }));
       notify("DAILY QUEST HAS ARRIVED.");
@@ -721,20 +732,26 @@ export default function Home() {
     setMsg("");
     try {
       const result = await callQuest({
-        mode: "replace", profile: payload, banned,
-        exclude: items.map(i => i.name), target, reason: why,
+        mode: "replace",
+        profile: payload,
+        banned,
+        exclude: items.map(i => i.name),
+        target: { name: target.name, muscle: target.muscle, xp: target.xp },
+        muscle: target.muscle,
+        reason: why,
         targetMuscles: s.targetMuscles || ["Full Body"],
       });
-      if (!result.exercise) throw new Error("INVALID REPLACEMENT RESPONSE.");
+      const nextExercise = result.exercise || result.item;
+      if (!nextExercise) throw new Error("INVALID REPLACEMENT RESPONSE.");
       setS(prev => ({
         ...prev, banned,
         quest: prev.quest ? {
           ...prev.quest,
           items: prev.quest.items.map(i => i.id === target.id
-            ? { ...normalizeItem(result.exercise), done: false } : i),
+            ? { ...normalizeItem(nextExercise), id: target.id, done: false } : i),
         } : prev.quest,
       }));
-      notify(`EXERCISE REPLACED: ${result.exercise.name}`);
+      notify(`EXERCISE REPLACED: ${nextExercise.name}`);
     } catch (e) {
       setS(prev => ({ ...prev, banned }));
       setMsg(e.message || "REPLACEMENT FAILED.");
@@ -826,18 +843,8 @@ export default function Home() {
     setRestTimers(prev => ({ ...prev, [id]: Date.now() + seconds * 1000 }));
   }
 
-  function changeWeight(value) {
-    const weight = Number(value);
-    if (!(weight >= 30 && weight <= 300)) return;
-    setS(prev => ({
-      ...prev,
-      profile: { ...prev.profile, weight },
-      weightLogs: [...(prev.weightLogs || []), { id: Date.now(), date: todayKey(), weight }],
-    }));
-  }
-
   function openSettings() {
-    setSettingsDraft({ ...p });
+    setSettingsDraft({ ...p, language });
     setSettingsOpen(true);
   }
 
@@ -848,10 +855,11 @@ export default function Home() {
     if (!(number(settingsDraft.height) >= 100 && number(settingsDraft.height) <= 250)) return notify("HEIGHT MUST BE BETWEEN 100 AND 250 CM.", "warn");
 
     const newWeight = number(settingsDraft.weight);
+    const nextLang = LANGUAGES.includes(settingsDraft.language) ? settingsDraft.language : language;
     setS(prev => ({
       ...prev,
+      language: nextLang,
       profile: normalizeProfile({ ...settingsDraft, name: settingsDraft.name.trim() }),
-      language: LANGUAGES.includes(settingsDraft.language) ? settingsDraft.language : prev.language,
       weightLogs: newWeight !== prev.profile.weight
         ? [...prev.weightLogs, { id: Date.now(), date: todayKey(), weight: newWeight }]
         : prev.weightLogs,
@@ -875,6 +883,7 @@ export default function Home() {
   function reset() {
     if (window.confirm("Erase ALL player data and re-awaken?")) {
       localStorage.removeItem(KEY);
+      localStorage.removeItem(LEGACY_KEY);
       setS(normalizeState(null));
       setSettingsOpen(false);
       setTab("status");
@@ -1110,7 +1119,7 @@ export default function Home() {
               {GOALS.map(g => <option key={g}>{g}</option>)}
             </select>
             <label className="lb">{t.language}</label>
-            <select className="input" value={s.language} onChange={e => setS(prev => ({ ...prev, language: e.target.value }))}>
+            <select className="input" value={settingsDraft.language || language} onChange={e => setSettingsDraft(v => ({ ...v, language: e.target.value }))}>
               <option value="en">English</option><option value="ar">العربية</option>
               <option value="fr">Français</option><option value="es">Español</option>
             </select>
