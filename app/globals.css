@@ -278,3 +278,48 @@ label.lb { display: block; font-size: 12px; letter-spacing: 0.18em; color: #9db8
 .bodydetail { border: 1px solid #2b4f9a; padding: 10px; margin-top: 6px; background: rgba(2, 8, 28, 0.55); }
 .verdict { font-style: italic; color: #cfe6ff; font-size: 14px; margin: 6px 0 8px; }
 .summary { color: #cfe6ff; font-size: 14px; margin-top: 10px; border-left: 3px solid #6ec6ff; padding-left: 10px; }
+/* ---------- TABS (5 now) ---------- */
+.tab { font-size: 10px; letter-spacing: 0.08em; padding: 16px 2px; }
+
+/* ---------- TIMER DOCK ---------- */
+.dock { position: fixed; left: 0; right: 0; bottom: calc(52px + env(safe-area-inset-bottom)); z-index: 101; padding: 0 14px; pointer-events: none; }
+.dock .wrap { pointer-events: auto; max-width: 520px; margin: 0 auto 8px; }
+.dock .count { font-family: var(--font-title), sans-serif; font-size: 32px; text-align: center; color: #fff; text-shadow: 0 0 12px #5fb0ff; }
+.dock .lbl { text-align: center; font-size: 12px; letter-spacing: 0.18em; color: #9db8e0; text-transform: uppercase; }
+
+/* ---------- QUEST CARD EXTRAS ---------- */
+.kg { margin-top: 10px; }
+.kg label { display: block; font-size: 11px; letter-spacing: 0.15em; color: #9db8e0; margin-bottom: 4px; }
+.fb { margin-top: 10px; font-size: 12px; letter-spacing: 0.1em; color: #9db8e0; }
+.fb .chips { margin-top: 6px; }
+
+/* ---------- DUNGEON ---------- */
+.bossbar { height: 16px; margin-top: 12px; background: rgba(40, 6, 12, 0.9); border: 1px solid #7f1d1d; overflow: hidden; }
+.bossbar div { height: 100%; background: linear-gradient(90deg, #7f1d1d, #ef4444); box-shadow: 0 0 12px #ef4444; transition: width 0.4s; }
+
+/* ---------- PROGRESS ---------- */
+.wchart { width: 100%; height: auto; display: block; margin-top: 8px; background: rgba(2, 8, 28, 0.5); border: 1px solid #2b4f9a; }
+.macros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.macros div { border: 1px solid #2b4f9a; padding: 8px 2px; text-align: center; background: rgba(2, 8, 28, 0.55); }
+.macros b { display: block; color: #fff; font-size: 17px; text-shadow: 0 0 8px #5fb0ff; }
+.macros span { font-size: 10px; letter-spacing: 0.12em; color: #9db8e0; }
+.dowrow { display: flex; gap: 5px; justify-content: space-between; margin: 12px 0 8px; }
+.dow { flex: 1; text-align: center; padding: 7px 0; font-size: 11px; letter-spacing: 0.06em; border: 1px solid #1e293b; color: #475569; background: transparent; font-family: inherit; font-weight: 700; }
+.dow.on { color: #fff; border-color: #9fd2ff; background: rgba(60, 140, 255, 0.25); box-shadow: 0 0 8px rgba(110, 198, 255, 0.5); }
+.dow.today { outline: 1px dashed #facc15; }
+.btn-dow { cursor: pointer; }
+
+/* ---------- SHADOW ARMY / TITLES ---------- */
+.armygrid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sh { border: 1px solid #5b21b6; background: rgba(20, 8, 48, 0.7); padding: 10px 6px; text-align: center; box-shadow: 0 0 12px rgba(124, 58, 237, 0.5); }
+.shname { font-size: 13px; color: #e9d5ff; letter-spacing: 0.06em; margin-top: 4px; }
+.soldier { filter: drop-shadow(0 0 6px #7c3aed); }
+.titlerow { display: flex; flex-direction: column; align-items: flex-start; width: 100%; padding: 9px 10px; margin-bottom: 6px; background: rgba(2, 8, 28, 0.7); border: 1px solid #2b4f9a; color: #cfe6ff; font: inherit; text-align: left; cursor: pointer; }
+.titlerow b { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; }
+.titlerow span { font-size: 11px; color: #8ea8d0; letter-spacing: 0.06em; }
+.titlerow.eq { border-color: #facc15; box-shadow: 0 0 10px rgba(250, 204, 21, 0.5); }
+.titlerow.lock { opacity: 0.4; cursor: not-allowed; }
+
+/* ---------- ARISE ---------- */
+.arise { position: fixed; inset: 0; z-index: 160; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 50%, rgba(88, 28, 135, 0.75), #000 70%); animation: fade 0.3s both; }
+.arise h1 { font-family: var(--font-title), sans-serif; font-size: 58px; letter-spacing: 0.25em; color: #e9d5ff; margin: 10px 0 16px; text-shadow: 0 0 20px #a855f7, 0 0 50px #7c3aed; animation: slam 0.6s cubic-bezier(0.2, 1.7, 0.3, 1) both; }
