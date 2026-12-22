@@ -266,4 +266,15 @@ label.lb { display: block; font-size: 12px; letter-spacing: 0.18em; color: #9db8
 .tab.on { color: #fff; text-shadow: 0 0 12px #7cc4ff; background: linear-gradient(0deg, rgba(80, 160, 255, 0.18), transparent); box-shadow: inset 0 2px 0 #9fd2ff; }
 
 .loading { min-height: 100vh; display: flex; align-items: center; justify-content: center; color: var(--cyan); letter-spacing: 0.35em; font-family: var(--font-title), sans-serif; text-shadow: 0 0 12px var(--cyan); animation: blink 1.2s infinite; }
-{}
+/* ---------- BODY DEVELOPMENT ---------- */
+.figs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 6px; }
+.figlbl { text-align: center; font-size: 11px; letter-spacing: 0.25em; color: #9db8e0; margin-bottom: 4px; }
+.figs svg { width: 100%; height: auto; max-height: 320px; display: block; }
+.bodybase circle, .bodybase rect, .bodybase path { fill: #f4f8ff; stroke: rgba(170, 195, 230, 0.7); stroke-width: 0.8; }
+.mus { stroke: rgba(255, 255, 255, 0.9); cursor: pointer; transition: fill 0.8s, filter 0.3s; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; margin: 10px 0; }
+.lg { display: flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: 0.1em; color: #c7d8f2; }
+.lg i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+.bodydetail { border: 1px solid #2b4f9a; padding: 10px; margin-top: 6px; background: rgba(2, 8, 28, 0.55); }
+.verdict { font-style: italic; color: #cfe6ff; font-size: 14px; margin: 6px 0 8px; }
+.summary { color: #cfe6ff; font-size: 14px; margin-top: 10px; border-left: 3px solid #6ec6ff; padding-left: 10px; }
