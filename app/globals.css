@@ -325,3 +325,54 @@ label.lb { display: block; font-size: 12px; letter-spacing: 0.18em; color: #9db8
 .tab.on svg { filter: drop-shadow(0 0 5px #6ec6ff); }
 
 .loading { min-height: 100vh; display: flex; align-items: center; justify-content: center; color: var(--cyan); letter-spacing: 0.35em; font-family: var(--font-title), sans-serif; text-shadow: 0 0 12px var(--cyan); animation: blink 1.2s infinite; }
+/* ---------- HUD extras ---------- */
+.hudrow .hudlv { margin-left: auto; }
+.hudgold { color: #facc15; font-size: 13px; letter-spacing: 0.08em; text-shadow: 0 0 8px rgba(250, 204, 21, 0.6); font-weight: 700; }
+.hudgear { pointer-events: auto; background: transparent; border: 1px solid #2b4f9a; color: #9fd2ff; width: 32px; height: 32px; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.hudgear svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.dblbadge { font-size: 11px; letter-spacing: 0.1em; color: #1a1200; background: #facc15; padding: 2px 6px; font-weight: 800; box-shadow: 0 0 10px rgba(250, 204, 21, 0.8); }
+
+/* ---------- Tabs (6) ---------- */
+.tab span { font-size: 9px; letter-spacing: 0.06em; }
+
+/* ---------- Gold windows (events) ---------- */
+.goldwin .win { border-color: #fde68a; outline-color: rgba(251, 191, 36, 0.8); background: linear-gradient(180deg, rgba(120, 80, 10, 0.45), rgba(30, 18, 4, 0.8)); box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.8), 0 0 28px rgba(251, 191, 36, 0.6), inset 0 0 34px rgba(251, 191, 36, 0.22); }
+.goldwin .sysbar { background: linear-gradient(90deg, rgba(251, 191, 36, 0.45), transparent 85%); }
+
+/* ---------- Coach ---------- */
+.chat { max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 2px; margin-bottom: 10px; }
+.bub { padding: 10px 12px; font-size: 14px; line-height: 1.45; max-width: 92%; border: 1px solid #2b4f9a; background: rgba(2, 8, 28, 0.6); }
+.bub.sys { border-color: #9fd2ff; box-shadow: 0 0 10px rgba(110, 198, 255, 0.35); text-transform: uppercase; letter-spacing: 0.05em; }
+.bub.me { align-self: flex-end; background: rgba(60, 140, 255, 0.25); border-color: #6ec6ff; }
+.chatrow { display: flex; gap: 8px; }
+.chatrow .btn { width: auto; padding: 0 16px; }
+
+/* ---------- Shop / skills ---------- */
+.shopitem { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid rgba(120, 180, 255, 0.25); }
+.shopitem b { display: block; font-size: 15px; color: #fff; letter-spacing: 0.06em; text-transform: uppercase; }
+.shopitem span { font-size: 12px; color: #8ea8d0; letter-spacing: 0.04em; }
+.shopitem .btn.sm { min-width: 84px; }
+.dots { letter-spacing: 4px; color: #6ec6ff; text-shadow: 0 0 6px #6ec6ff; margin-top: 2px; }
+
+/* ---------- Readiness / job modals ---------- */
+.rrow { margin-top: 12px; }
+.lbl2 { display: flex; justify-content: space-between; font-size: 12px; letter-spacing: 0.18em; color: #9db8e0; text-transform: uppercase; margin-bottom: 6px; }
+.five { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.jobopt { text-align: left; margin-bottom: 10px; }
+.jobopt small { display: block; font-size: 11px; letter-spacing: 0.06em; text-transform: none; opacity: 0.8; margin-top: 4px; }
+
+/* ---------- Photos ---------- */
+.photogrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.photo { border: 1px solid #2b4f9a; background: rgba(2, 8, 28, 0.6); }
+.photo img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; display: block; }
+.photo .cap { font-size: 10px; letter-spacing: 0.08em; color: #9db8e0; text-align: center; padding: 3px 0; }
+.photo .mini { display: flex; }
+.photo .mini button { flex: 1; font-size: 9px; padding: 6px 0; background: transparent; border: none; border-top: 1px solid #2b4f9a; color: #9fd2ff; cursor: pointer; font-family: inherit; }
+.compare { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.compare img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border: 1px solid #9fd2ff; display: block; }
+.compare > div > div { font-size: 10px; letter-spacing: 0.1em; color: #9db8e0; text-align: center; margin-bottom: 3px; }
+
+/* ---------- Themes (hue shift). Only active when a theme is equipped. ---------- */
+html[data-themed] .win, html[data-themed] .hud, html[data-themed] .tabs, html[data-themed] .temple, html[data-themed] .mana, html[data-themed] .say { filter: hue-rotate(var(--hue, 0deg)); }
+html[data-themed] .hexin, html[data-themed] .figs svg, html[data-themed] .legend i, html[data-themed] .soldier { filter: hue-rotate(calc(var(--hue, 0deg) * -1)); }
+html[data-themed] .hexwrap { filter: drop-shadow(0 0 8px var(--rk)) drop-shadow(0 0 16px rgba(139, 92, 246, 0.7)) hue-rotate(calc(var(--hue, 0deg) * -1)); }
