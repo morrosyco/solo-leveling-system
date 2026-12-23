@@ -15,7 +15,7 @@ import {
 import { nutrition } from "../lib/nutrition";
 import { titleName, unlockedIds, makeShadow, armyBonus, DUNGEONS } from "../lib/titles";
 import { sfx, initAudio } from "../lib/sfx";
-import { Win, Typed, Mana, MuscleIcon } from "./components/ui";
+import { Win, Typed, Mana, MuscleIcon, Say, Boot } from "./components/ui";
 import { BodyPanel } from "./components/Body";
 import { ProgressTab } from "./components/Progress";
 import { ArmyTab } from "./components/Army";
@@ -42,6 +42,23 @@ const CONDITIONING = [
 ];
 const GOALS = ["Fat Loss", "Muscle Gain", "Endurance/Stamina"];
 const REASONS = ["Too hard", "Joint pain", "No equipment", "Just don't want it"];
+
+// E silver, D green, C blue, B purple, A gold, S crimson
+const RANK_COLORS = ["#c9d6e8", "#4ade80", "#38bdf8", "#a855f7", "#fbbf24", "#ff4d6d"];
+
+const TAB_ICONS = {
+  status: (<><circle cx="12" cy="8" r="4" /><path d="M4 21c0-5 4-8 8-8s8 3 8 8" /></>),
+  quests: (<><rect x="5" y="3" width="14" height="18" rx="2" /><path d="M12 8v5M12 16.5v.5" /></>),
+  progress: <path d="M5 20V11M10 20V4M15 20v-7M20 20V8" />,
+  army: <path d="M4 19l2-11 4 4 2-7 2 7 4-4 2 11z" />,
+  system: (<><circle cx="12" cy="12" r="3" /><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3" /></>),
+};
+
+function licenseId(name) {
+  let h = 7;
+  for (const c of String(name)) h = (h * 31 + c.charCodeAt(0)) % 99999;
+  return String(h).padStart(5, "0");
+}
 
 /* ---------- helpers ---------- */
 function migrate(raw) {
@@ -73,7 +90,6 @@ function focusLabel(targets) {
   return targets.map((t) => (FOCUS_LIST.find((f) => f.id === t) || { label: t }).label.toUpperCase()).join(" + ");
 }
 
-// Seconds for time-based exercises ("40 sec", "10 min"); 0 for rep-based ones.
 function timedSeconds(it) {
   const m = String(it.reps).match(/^(\d+)\s*(sec|min)/i);
   if (!m) return 0;
@@ -87,7 +103,6 @@ function restSeconds(it, profile) {
   return Math.round((base * mult) / 5) * 5;
 }
 
-// Dungeon exercises are tougher: +1 set, +25% reps, 60 EXP
 function boost(it) {
   const m = String(it.reps).match(/^(\d+)\s*(.*)$/);
   let reps = it.reps;
@@ -98,7 +113,6 @@ function boost(it) {
   return { ...it, sets: Math.min(6, it.sets + 1), reps, xp: 60 };
 }
 
-// Works with no internet: the same planner runs in the browser.
 function localQuest(body) {
   const pr = body.profile;
   if (body.mode === "generate") {
@@ -369,6 +383,8 @@ function Awakening({ onDone }) {
 export default function Home() {
   const [s, setS] = useState(INITIAL);
   const [ready, setReady] = useState(false);
+  const [booted, setBooted] = useState(false);
+  const [shake, setShake] = useState(false);
   const [tab, setTab] = useState("status");
   const [now, setNow] = useState(Date.now());
   const [loading, setLoading] = useState(false);
@@ -385,7 +401,6 @@ export default function Home() {
   const [timer, setTimer] = useState(null);
   const analyzingRef = useRef(false);
 
-  // Load + offline support
   useEffect(() => {
     try {
       const raw = localStorage.getItem(KEY);
@@ -427,21 +442,19 @@ export default function Home() {
 
   // Muscle selector opens once on each TRAINING day
   useEffect(() => {
-    if (!ready || !s.profile || focusOpen) return;
+    if (!ready || !booted || !s.profile || focusOpen) return;
     const t = todayKey();
     if (s.checkedDate === t && !s.quest && s.focusPromptDate !== t && isTrainingDay(s.profile, t)) {
       setFocusOpen(true);
       setTab("quests");
     }
-  }, [ready, s.profile, s.checkedDate, s.quest, s.focusPromptDate, focusOpen]);
+  }, [ready, booted, s.profile, s.checkedDate, s.quest, s.focusPromptDate, focusOpen]);
 
-  // Weekly automatic physique analysis
   useEffect(() => {
     if (!ready || !s.profile || !s.analysisAt || analyzingRef.current) return;
     if (analysisState(s, Date.now()).autoDue) runAnalysis(false);
   }, [ready, s.profile, s.analysisAt, s.log, todayKey()]);
 
-  // New titles
   useEffect(() => {
     if (!ready || !s.profile) return;
     const ids = unlockedIds(titleCtx(s));
@@ -451,7 +464,6 @@ export default function Home() {
     fresh.slice(0, 3).forEach((id) => notify(`TITLE ACQUIRED: ${titleName(id).toUpperCase()}`, "level"));
   }, [ready, s.level, s.bestStreak, s.dungeonClears, s.shadows, s.prCount, s.body]);
 
-  // Hold / rest timers finish
   useEffect(() => {
     if (!timer || now < timer.endsAt) return;
     const t = timer;
@@ -486,7 +498,11 @@ export default function Home() {
     setQueue((q) => [...q, { id: Math.random().toString(36).slice(2), text, kind }]);
   }
 
-  // The System analyses the training log: muscle colors + progressive overload
+  function hit() {
+    setShake(true);
+    setTimeout(() => setShake(false), 500);
+  }
+
   async function runAnalysis(manual) {
     if (analyzingRef.current || !s.profile) return;
     analyzingRef.current = true;
@@ -506,7 +522,7 @@ export default function Home() {
       j = await r.json();
       if (!r.ok) throw new Error("x");
     } catch (e) {
-      j = localAnalysis(muscles); // offline or server problem
+      j = localAnalysis(muscles);
     }
     const nextBody = {};
     const nextOver = {};
@@ -548,7 +564,23 @@ export default function Home() {
               ...INITIAL, profile: full, checkedDate: todayKey(), analysisAt: Date.now(),
               weights: [{ day: todayKey(), kg: profile.weight }], sound: s.sound,
             });
+            setBooted(true);
             notify("PLAYER REGISTRATION COMPLETE. WELCOME, HUNTER.", "level");
+          }}
+        />
+      </>
+    );
+  }
+
+  if (!booted) {
+    return (
+      <>
+        <Mana />
+        <Boot
+          name={s.profile.name}
+          onDone={() => {
+            setBooted(true);
+            if (s.sound) sfx("boot");
           }}
         />
       </>
@@ -564,6 +596,7 @@ export default function Home() {
   const cat = bmiCategory(bmi);
   const rank = rankForLevel(s.level);
   const ri = rankIndex(s.level);
+  const rc = RANK_COLORS[ri];
   const nr = nextRank(s.level);
   const need = xpNeeded(s.level);
   const pct = Math.min(100, Math.round((s.xp / need) * 100));
@@ -580,6 +613,17 @@ export default function Home() {
   const payload = { ...p, injuries, bmi, level: s.level, hunterRank: rank, overload: s.overload };
   const allNames = () => [...items, ...dItems].map((i) => i.name);
   const undone = () => [...items.map((it) => ({ it, kind: "quest" })), ...dItems.map((it) => ({ it, kind: "dungeon" }))].filter((x) => !x.it.done);
+
+  const sayText =
+    tab === "status" ? `PLAYER ${p.name.toUpperCase()}. YOUR CURRENT STATUS IS DISPLAYED BELOW.`
+    : tab === "quests"
+      ? !train && !s.quest ? "TODAY IS A RECOVERY DAY. REST, PLAYER."
+        : doneToday ? "DAILY QUEST COMPLETE. YOU HAVE GROWN STRONGER."
+        : s.quest ? "THE DAILY QUEST HAS ARRIVED. COMPLETE ALL OBJECTIVES."
+        : "A DAILY QUEST IS WAITING FOR YOU, PLAYER."
+    : tab === "progress" ? "ANALYZING PLAYER GROWTH DATA..."
+    : tab === "army" ? "YOUR SHADOWS AWAIT THEIR MONARCH."
+    : "SYSTEM CONFIGURATION.";
 
   async function callQuest(body) {
     try {
@@ -602,7 +646,7 @@ export default function Home() {
         ...prev,
         quest: { date: todayKey(), source: j.source, items: j.exercises.map((e) => ({ ...e, done: false, setsDone: 0 })) },
       }));
-      notify("DAILY QUEST HAS ARRIVED.");
+      notify("DAILY QUEST: PREPARATION TO BECOME STRONG HAS ARRIVED.");
     } catch (e) {
       setMsg(e.message);
     }
@@ -660,6 +704,7 @@ export default function Home() {
         },
       }));
       notify(`${rank}-RANK GATE ENTERED: ${d.gate.toUpperCase()}`, "warn");
+      hit();
     } catch (e) {
       setMsg(e.message);
     }
@@ -747,7 +792,6 @@ export default function Home() {
     }
   }
 
-  /* ----- sets, timers, completion ----- */
   function startRest(it) {
     const secs = restSeconds(it, p);
     setTimer({ kind: "rest", total: secs, endsAt: Date.now() + secs * 1000, label: "REST BETWEEN SETS" });
@@ -827,12 +871,13 @@ export default function Home() {
     notify(
       kind === "dungeon"
         ? all ? "DUNGEON CLEARED! THE BOSS HAS BEEN DEFEATED." : `FLOOR OBJECTIVE CLEARED: +${gain} EXP`
-        : all ? "DAILY QUEST: PREPARATION TO BECOME STRONG - COMPLETED." : `OBJECTIVE CLEARED: +${gain} EXP`
+        : all ? "DAILY QUEST: PREPARATION TO BECOME STRONG HAS BEEN COMPLETED." : `OBJECTIVE CLEARED: +${gain} EXP`
     );
+    if (kind === "quest" && all) notify("YOU HAVE RECEIVED A REWARD.");
     if (bonus) notify(`DUNGEON REWARD: +${bonus} EXP`, "level");
     if (newPR) { notify(`NEW PERSONAL RECORD: ${it.name}`, "level"); if (s.sound) sfx("pr"); }
-    if (level > oldLevel) notify(`LEVEL UP! LV ${oldLevel} → LV ${level} · +${(level - oldLevel) * 3} ABILITY POINTS`, "level");
-    if (newRank !== oldRank) { setRankUp(newRank); if (s.sound) sfx("rank"); }
+    if (level > oldLevel) { notify(`LEVEL UP! LV ${oldLevel} → LV ${level} · +${(level - oldLevel) * 3} ABILITY POINTS`, "level"); hit(); }
+    if (newRank !== oldRank) { setRankUp(newRank); if (s.sound) sfx("rank"); hit(); }
     if (shadow) { setArise(shadow); if (s.sound) sfx("arise"); }
   }
 
@@ -902,6 +947,7 @@ export default function Home() {
     if (window.confirm("Erase ALL player data and re-awaken?")) {
       localStorage.removeItem(KEY);
       setS(INITIAL);
+      setBooted(false);
       setTab("status");
     }
   }
@@ -930,7 +976,6 @@ export default function Home() {
     reader.readAsDataURL(file);
   }
 
-  /* ----- render helpers ----- */
   const remaining = msToMidnight(now);
   const dayWarn = train && !doneToday;
 
@@ -993,6 +1038,16 @@ export default function Home() {
   return (
     <>
       <Mana />
+      {s.penalty && <div className="alertfx" />}
+
+      <div className="hud" style={{ "--rk": rc }}>
+        <div className="hudrow">
+          <span className="hudhex"><b>{rank}</b></span>
+          <span className="hudname">{p.name}</span>
+          <span className="hudlv">LV {s.level}</span>
+        </div>
+        <div className="hudbar"><div style={{ width: pct + "%" }} /></div>
+      </div>
 
       {note && (
         <div key={note.id} className={"notify " + (note.kind === "warn" ? "red" : "")}>
@@ -1004,11 +1059,13 @@ export default function Home() {
         </div>
       )}
 
-      <div className="app">
+      <div className={"app " + (shake ? "shake" : "")} style={{ "--rk": rc }}>
+        <Say text={sayText} />
+
         {s.penalty && (
           <Win title="PENALTY QUEST: SURVIVE" red>
             <div className="small" style={{ marginBottom: 8 }}>
-              PENALTY ZONE ENTERED. YOU SKIPPED A SCHEDULED TRAINING DAY. COMPLETE ALL TASKS TO SURVIVE:
+              PLAYER, YOU HAVE FAILED TO COMPLETE THE DAILY QUEST. PENALTY ZONE ENTERED. COMPLETE ALL TASKS TO SURVIVE:
             </div>
             {penaltyItems(s.level).map((t) => (<div key={t} className="stat"><span>{t}</span></div>))}
             <button className="btn red mt" onClick={() => { setS((prev) => ({ ...prev, penalty: false })); notify("PENALTY QUEST CLEARED. YOU SURVIVED.", "level"); }}>
@@ -1020,20 +1077,26 @@ export default function Home() {
         {tab === "status" && (
           <div>
             <Win title="STATUS">
-              <div className="row">
-                <label className="hexwrap">
-                  <input type="file" accept="image/*" hidden onChange={onAvatarFile} />
-                  <div className="hex">
-                    <div className="hexin" style={s.avatar ? { backgroundImage: `url(${s.avatar})` } : undefined}>{!s.avatar && "+"}</div>
+              <div className="license">
+                <div className="lichead"><span>HUNTER ASSOCIATION</span><span>LICENSE</span></div>
+                <div className="licbody">
+                  <label className="hexwrap">
+                    <input type="file" accept="image/*" hidden onChange={onAvatarFile} />
+                    <div className="hex">
+                      <div className="hexin" style={s.avatar ? { backgroundImage: `url(${s.avatar})` } : undefined}>{!s.avatar && "+"}</div>
+                    </div>
+                    <div className="hexbadge"><b>{rank}</b></div>
+                  </label>
+                  <div>
+                    <div className="name">{p.name}</div>
+                    <div className="lvl"><small>LEVEL</small>{s.level}</div>
+                    <div className="muted tiny">TAP AVATAR TO CHANGE PHOTO</div>
                   </div>
-                  <div className="hexbadge"><b>{rank}</b></div>
-                </label>
-                <div>
-                  <div className="name">{p.name}</div>
-                  <div className="lvl"><small>LEVEL</small>{s.level}</div>
-                  <div className="muted tiny">TAP AVATAR TO CHANGE PHOTO</div>
+                  <div className="rkbig">{rank}</div>
                 </div>
+                <div className="licfoot"><span>ID HA-{licenseId(p.name)}</span><span className="barcode" /></div>
               </div>
+
               <div className="sgrid">
                 <div className="sline">JOB <b>{JOBS[ri]}</b></div>
                 <div className="sline">TITLE <b>{titleName(s.title)}</b></div>
@@ -1049,7 +1112,9 @@ export default function Home() {
               <div className="muted small" style={{ marginTop: 6 }}>EXP {s.xp} / {need}</div>
               <div className="ranks">
                 {RANKS.map((r, i) => (
-                  <span key={r} className={"rk " + (r === rank ? "on" : s.level >= RANK_LEVELS[i] ? "past" : "")}>{r}<small>LV {RANK_LEVELS[i]}+</small></span>
+                  <span key={r} className={"rk " + (r === rank ? "on" : s.level >= RANK_LEVELS[i] ? "past" : "")} style={r === rank ? { "--rk": RANK_COLORS[i] } : undefined}>
+                    {r}<small>LV {RANK_LEVELS[i]}+</small>
+                  </span>
                 ))}
               </div>
               {nr && <div className="muted small mt">NEXT PROMOTION: {nr.rank}-RANK AT LEVEL {nr.at}</div>}
@@ -1271,7 +1336,7 @@ export default function Home() {
       )}
 
       {rankUp && (
-        <div className="rankup">
+        <div className="rankup" style={{ "--rk": RANK_COLORS[RANKS.indexOf(rankUp)] }}>
           <div className="rings"><i /><i /><i /></div>
           <div className="ru-inner">
             <div className="sysnote">[ ! SYSTEM NOTIFICATION ]</div>
@@ -1296,7 +1361,10 @@ export default function Home() {
 
       <div className="tabs">
         {[["status", "STATUS"], ["quests", "QUESTS"], ["progress", "PROGRESS"], ["army", "ARMY"], ["system", "SYSTEM"]].map(([k, label]) => (
-          <button key={k} className={"tab " + (tab === k ? "on" : "")} onClick={() => { setTab(k); setMsg(""); }}>{label}</button>
+          <button key={k} className={"tab " + (tab === k ? "on" : "")} onClick={() => { setTab(k); setMsg(""); }}>
+            <svg viewBox="0 0 24 24">{TAB_ICONS[k]}</svg>
+            <span>{label}</span>
+          </button>
         ))}
       </div>
     </>
