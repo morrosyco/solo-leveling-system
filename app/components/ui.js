@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 /* System window: double blue frame, corner brackets, "!" title bar */
 export function Win({ title, children, red, delay = 0, className = "" }) {
@@ -40,6 +40,54 @@ export function Typed({ text, speed = 24, onDone }) {
       {text.slice(0, n)}
       <span className="caret" />
     </span>
+  );
+}
+
+/* The System speaking: a typed line at the top of every screen */
+export function Say({ text }) {
+  return (
+    <div className="say">
+      <Typed key={text} text={text} speed={18} />
+    </div>
+  );
+}
+
+/* Cinematic boot sequence every time the app opens (tap to skip) */
+export function Boot({ name, onDone }) {
+  const lines = [
+    "SYSTEM INITIALIZING...",
+    "LOADING PLAYER DATA...",
+    "SYNCHRONIZING MANA CORE...",
+    `PLAYER ${String(name).toUpperCase()} IDENTIFIED.`,
+  ];
+  const [n, setN] = useState(0);
+  const fired = useRef(false);
+  const finish = () => {
+    if (fired.current) return;
+    fired.current = true;
+    onDone();
+  };
+  useEffect(() => {
+    const t = setInterval(() => setN((v) => v + 1), 520);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => {
+    if (n >= lines.length + 1) finish();
+  }, [n]);
+  return (
+    <div className="boot" onClick={finish}>
+      <div className="bootlogo">SYSTEM</div>
+      <div className="bootrule" />
+      <div className="bootlines">
+        {lines.slice(0, n).map((l, i) => (
+          <div key={i}>▸ {l}</div>
+        ))}
+      </div>
+      <div className="bootbar">
+        <div style={{ width: Math.min(100, (n / (lines.length + 1)) * 100) + "%" }} />
+      </div>
+      <div className="muted tiny">TAP TO SKIP</div>
+    </div>
   );
 }
 
